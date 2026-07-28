@@ -1043,3 +1043,31 @@ const W_OF_Z_TABLE: [(f64, f64); 1000] = [
     (0.02830791446808592, 0.02816645639318190),
     (0.02827946745423294, 0.02813843327633737),
 ];
+
+// Real-axis case: for y = 0 (and y just inside the |y| < 1e-8*|x| branch), the
+// imaginary part is Im w(x,0) = 2/sqrt(pi) * D(x), so it delegates to `dawson`.
+// The C-table test above only samples Re(z) == Im(z), never this branch.
+// Oracle: mpmath 2/sqrt(pi) * D(x) at dps 40.
+#[test]
+fn faddeeva_real_axis_im_test() {
+    let cases = [
+        (0.2, 0.21975300882280587),
+        (0.3, 0.31891568277156587),
+        (0.5, 0.47892517290104347),
+        (1.0, 0.60715770584139373),
+        (2.0, 0.3400262170660662),
+        (5.0, 0.11524596183093659),
+    ];
+    for (x, im_expected) in cases {
+        // Exactly on the real axis: Re w(x,0) = exp(-x^2).
+        let (re, im) = faddeeva(x, 0.0);
+        let re_expected = (-x * x as f64).exp();
+        println!("faddeeva({x},0) = ({re:.17e}, {im:.17e})  im_expected {im_expected:.17e}");
+        assert!((re - re_expected).abs() < 1e-15, "re wrong at x={}", x);
+        assert!((im - im_expected).abs() < 1e-7, "im wrong at x={}", x);
+
+        // Just inside the near-real-axis branch: y = 1e-12 * x.
+        let (_, im2) = faddeeva(x, 1e-12 * x);
+        assert!((im2 - im_expected).abs() < 1e-7, "near-axis im wrong at x={}", x);
+    }
+}
