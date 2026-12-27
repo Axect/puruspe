@@ -9,7 +9,7 @@
 
 use core::f64::consts::FRAC_2_SQRT_PI;
 
-use crate::{utils::frexp, INV_SQRT_PI};
+use crate::INV_SQRT_PI;
 
 /// Calculates the error function.
 ///
@@ -25,10 +25,14 @@ use crate::{utils::frexp, INV_SQRT_PI};
 ///
 /// The value of the error function at `x`
 pub fn erf(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    let e = erfccheb(x.abs());
     if x >= 0f64 {
-        1.0 - erfccheb(x)
+        1.0 - e
     } else {
-        erfccheb(-x) - 1f64
+        e - 1f64
     }
 }
 
@@ -46,10 +50,14 @@ pub fn erf(x: f64) -> f64 {
 ///
 /// The value of the complementary error function at `x`
 pub fn erfc(x: f64) -> f64 {
+    if x.is_nan() {
+        return f64::NAN;
+    }
+    let e = erfccheb(x.abs());
     if x >= 0f64 {
-        erfccheb(x)
+        e
     } else {
-        2f64 - erfccheb(-x)
+        2f64 - e
     }
 }
 
@@ -106,49 +114,49 @@ pub fn inverf(p: f64) -> f64 {
     inverfc(1f64 - p)
 }
 
-/// Helper function for erfcx(x).
+/// Pack the split `CHEBYSHEV_COEFFS_0` (degree 0..1) and `CHEBYSHEV_COEFFS_1` (degree 2..9)
+/// tables into contiguous 10-coefficient rows at compile time so each `cheb_interpolant`
+/// lookup performs a single bounds check and touches one contiguous slice.
+const fn pack_chebyshev_coeffs() -> [[f64; 10]; 448] {
+    let mut out = [[0.0; 10]; 448];
+    let mut i = 0;
+    while i < 448 {
+        out[i][0] = CHEBYSHEV_COEFFS_0[i * 2];
+        out[i][1] = CHEBYSHEV_COEFFS_0[i * 2 + 1];
+        let mut j = 0;
+        while j < 8 {
+            out[i][2 + j] = CHEBYSHEV_COEFFS_1[i * 8 + j];
+            j += 1;
+        }
+        i += 1;
+    }
+    out
+}
+
+static CHEBYSHEV_COEFFS: [[f64; 10]; 448] = pack_chebyshev_coeffs();
+
+/// Helper function for erfcx(x), valid for 0.125 <= x <= 12.0.
+#[inline]
 fn cheb_interpolant(x: f64) -> f64 {
-    // Application-specific constants:
-    const M: i32 = 6; // 2^M subranges
-    let j0 = -2; // first octave runs from 2^(j0-1) to 2^j0
-    let l0 = 0; // index of x_min in full first octave
-    let loff = (j0 + 1) * (1 << M) + l0; // precomputed offset
+    // Each octave [2^(j-1), 2^j) is subdivided into 2^6 = 64 uniform subranges
+    // starting at 2^-3 = 0.125 (biased IEEE-754 exponent 1020).
+    // The table index `lij` is the top exponent+6 mantissa bits minus (1020 << 6),
+    // and the reduced coordinate `t` in [-1, 1) is derived directly from the
+    // remaining 46 mantissa bits (bit-exact to frexp-based reduction).
+    let bits = x.to_bits();
+    let lij = (bits >> 46).wrapping_sub(1020 << 6) as usize;
+    let t = f64::from_bits(((bits & ((1u64 << 46) - 1)) << 6) | 0x4000_0000_0000_0000) - 3.0;
 
-    // For given x, obtain mantissa xm and exponent je:
-    let (xm, je) = frexp(x); // sets xm and je
+    let c = &CHEBYSHEV_COEFFS[lij];
+    let t2 = t * t;
+    let t4 = t2 * t2;
+    let t8 = t4 * t4;
 
-    // Integer arithmetics to obtain reduced coordinate t:
-    let ip = ((1 << (M + 1)) as f64 * xm) as i32; // index in octave + 2^M
-    let lij = je * (1 << M) + ip - loff; // index in lookup table
-    let t = ((1 << (M + 2)) as f64 * xm) - (1 + 2 * ip) as f64;
-
-    let p_idx = lij * 8;
-    let q_idx = lij * 2;
-
-    assert!(
-        p_idx >= 0 && q_idx >= 0,
-        "Negative indices not permitted in Rust."
-    );
-
-    // hard-coded for N1cheb=10
-    ((((((((CHEBYSHEV_COEFFS_1[(p_idx + 7) as usize] * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 6) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 5) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 4) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 3) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 2) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[(p_idx + 1) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_1[p_idx as usize])
-        * t
-        + CHEBYSHEV_COEFFS_0[(q_idx + 1) as usize])
-        * t
-        + CHEBYSHEV_COEFFS_0[q_idx as usize]
+    // Degree-9 Estrin evaluation (hard-coded for N1cheb=10)
+    let p0 = (c[0] + c[1] * t) + (c[2] + c[3] * t) * t2;
+    let p1 = (c[4] + c[5] * t) + (c[6] + c[7] * t) * t2;
+    let p2 = c[8] + c[9] * t;
+    (p0 + p1 * t4) + p2 * t8
 }
 
 /// The scaled complementary error function, or erfcx(x).
@@ -177,35 +185,19 @@ pub fn erfcx(x: f64) -> f64 {
 
     if ax < 0.125 {
         /* **************************************************************** */
-        /* Use the Maclaurin series.                                        */
+        /* Use the Maclaurin series (degree 14, Estrin evaluation).         */
         /* **************************************************************** */
-        return (((((((((((((1.984_126_984_126_984e-4 * x - 5.344_009_079_373_427e-4)
-            * x
-            + 1.388_888_888_888_889e-3)
-            * x
-            - 3.473_605_901_592_727_4e-3)
-            * x
-            + 8.333_333_333_333_333e-3)
-            * x
-            - 1.910_483_245_876e-2)
-            * x
-            + 4.166_666_666_666_666_4e-2)
-            * x
-            - 8.597_174_606_442e-2)
-            * x
-            + 1.666_666_666_666_666_6e-1)
-            * x
-            - 3.009_011_112_254_700_3e-1)
-            * x
-            + 5e-1)
-            * x
-            - 7.522_527_780_636_751e-1)
-            * x
-            + 1.0)
-            * x
-            - FRAC_2_SQRT_PI)
-            * x
-            + 1.0;
+        let x2 = x * x;
+        let x4 = x2 * x2;
+        let x8 = x4 * x4;
+        let p0 = 1.0 + (-FRAC_2_SQRT_PI * x + (1.0 - 7.522_527_780_636_751e-1 * x) * x2);
+        let p1 = (5e-1 - 3.009_011_112_254_700_3e-1 * x)
+            + (1.666_666_666_666_666_6e-1 - 8.597_174_606_442e-2 * x) * x2;
+        let p2 = (4.166_666_666_666_666_4e-2 - 1.910_483_245_876e-2 * x)
+            + (8.333_333_333_333_333e-3 - 3.473_605_901_592_727_4e-3 * x) * x2;
+        let p3 = (1.388_888_888_888_889e-3 - 5.344_009_079_373_427e-4 * x)
+            + 1.984_126_984_126_984e-4 * x2;
+        return p0 + (p1 * x4 + (p2 + p3 * x4) * x8);
     }
 
     if x < 0. {
@@ -230,45 +222,33 @@ pub fn erfcx(x: f64) -> f64 {
     let r = 1. / x;
 
     if x < 150. {
+        let r2 = r * r;
+        let r4 = r2 * r2;
         if x < 23.2 {
-            return ((((((((((3.607_337_150_008_376e5 * (r * r)
-                - 3.797_197_000_008_816_4e4)
-                * (r * r)
-                + 4.467_290_588_245_667e3)
-                * (r * r)
-                - 5.956_387_450_994_222e2)
-                * (r * r)
-                + 9.163_673_001_529_573e1)
-                * (r * r)
-                - 1.666_122_363_914_467_6e1)
-                * (r * r)
-                + 3.702_494_142_032_150_7)
-                * (r * r)
-                - 1.057_855_469_152_043)
-                * (r * r)
-                + 4.231_421_876_608_172_4e-1)
-                * (r * r)
-                - 2.820_947_917_738_781_4e-1)
-                * (r * r)
-                + 5.641_895_835_477_563e-1)
-                * r;
+            let r8 = r4 * r4;
+            let p0 = 5.641_895_835_477_563e-1
+                + (-2.820_947_917_738_781_4e-1 * r2
+                    + (4.231_421_876_608_172_4e-1 - 1.057_855_469_152_043 * r2) * r4);
+            let p1 = (3.702_494_142_032_150_7 - 1.666_122_363_914_467_6e1 * r2)
+                + (9.163_673_001_529_573e1 - 5.956_387_450_994_222e2 * r2) * r4;
+            let p2 = (4.467_290_588_245_667e3 - 3.797_197_000_008_816_4e4 * r2)
+                + 3.607_337_150_008_376e5 * r4;
+            return (p0 + (p1 + p2 * r8) * r8) * r;
         }
-        return ((((((9.163_673_001_529_573e1 * (r * r) - 1.666_122_363_914_467_6e1) * (r * r)
-            + 3.702_494_142_032_150_7)
-            * (r * r)
-            - 1.057_855_469_152_043)
-            * (r * r)
+        let even = ((9.163_673_001_529_573e1 * r4 + 3.702_494_142_032_150_7) * r4
             + 4.231_421_876_608_172_4e-1)
-            * (r * r)
+            * r4
+            + 5.641_895_835_477_563e-1;
+        let odd = ((-1.666_122_363_914_467_6e1 * r4 - 1.057_855_469_152_043) * r4
             - 2.820_947_917_738_781_4e-1)
-            * (r * r)
-            + 5.641_895_835_477_563e-1)
-            * r;
+            * r2;
+        return (even + odd) * r;
     }
     if x < 6.9e7 {
-        return ((((-1.057_855_469_152_043) * (r * r) + 4.231_421_876_608_172_4e-1) * (r * r)
+        let r2 = r * r;
+        return (((-1.057_855_469_152_043 * r2 + 4.231_421_876_608_172_4e-1) * r2
             - 2.820_947_917_738_781_4e-1)
-            * (r * r)
+            * r2
             + 5.641_895_835_477_563e-1)
             * r;
     }
@@ -311,24 +291,78 @@ const COF: [f64; 28] = [
     -2.8e-17,
 ];
 
+/// Convert the Chebyshev series `0.5 * COF[0] + sum_{k=1}^{NCOEF-2} COF[k] * T_k(y)`
+/// to monomial form at compile time so `erfccheb` can use low-latency Estrin evaluation.
+/// Because `COF[k]` decays rapidly, `sum |p_i| ~= 1.46` (condition number ~1 on [-1, 1]).
+const fn chebyshev_to_monomial(cof: &[f64; NCOEF]) -> [f64; NCOEF - 1] {
+    const N: usize = NCOEF - 1;
+    let mut t_all = [[0.0f64; N]; N];
+    t_all[0][0] = 1.0;
+    t_all[1][1] = 1.0;
+    let mut k = 2;
+    while k < N {
+        let mut i = 0;
+        while i <= k {
+            let mut v = 0.0;
+            if i > 0 {
+                v += 2.0 * t_all[k - 1][i - 1];
+            }
+            if i <= k - 2 {
+                v -= t_all[k - 2][i];
+            }
+            t_all[k][i] = v;
+            i += 1;
+        }
+        k += 1;
+    }
+
+    let mut poly = [0.0f64; N];
+    let mut i = 0;
+    while i < N {
+        let mut acc = 0.0;
+        let mut k = N;
+        while k > i {
+            k -= 1;
+            let ck = if k == 0 { 0.5 * cof[0] } else { cof[k] };
+            acc += ck * t_all[k][i];
+        }
+        poly[i] = acc;
+        i += 1;
+    }
+    poly
+}
+
+const ERFC_POLY: [f64; NCOEF - 1] = chebyshev_to_monomial(&COF);
+
 /// Chebyshev coefficients
 ///
 /// # Panics
 ///
 /// Panics if `z` < 0.
+#[inline]
 fn erfccheb(z: f64) -> f64 {
-    let mut d = 0f64;
-    let mut dd = 0f64;
-
     assert!(z >= 0f64, "erfccheb requires nonnegative argument");
-    let t = 2f64 / (2f64 + z);
-    let ty = 4f64 * t - 2f64;
-    for j in (1..NCOEF - 1).rev() {
-        let tmp = d;
-        d = ty * d - dd + COF[j];
-        dd = tmp;
+    if z > 27.5 {
+        return 0.0;
     }
-    t * (-z.powi(2) + 0.5 * (COF[0] + ty * d) - dd).exp()
+    let t = 2f64 / (2f64 + z);
+    let y = 2f64 * t - 1f64;
+    let p = &ERFC_POLY;
+    let y2 = y * y;
+    let y4 = y2 * y2;
+    let y8 = y4 * y4;
+    let y16 = y8 * y8;
+
+    let q0 = (p[0] + p[1] * y) + (p[2] + p[3] * y) * y2;
+    let q1 = (p[4] + p[5] * y) + (p[6] + p[7] * y) * y2;
+    let q2 = (p[8] + p[9] * y) + (p[10] + p[11] * y) * y2;
+    let q3 = (p[12] + p[13] * y) + (p[14] + p[15] * y) * y2;
+    let q4 = (p[16] + p[17] * y) + (p[18] + p[19] * y) * y2;
+    let q5 = (p[20] + p[21] * y) + (p[22] + p[23] * y) * y2;
+    let q6 = (p[24] + p[25] * y) + p[26] * y2;
+
+    let sum = ((q0 + q1 * y4) + (q2 + q3 * y4) * y8) + ((q4 + q5 * y4) + q6 * y8) * y16;
+    t * (-z * z + sum).exp()
 }
 
 // Literally just a whole bunch of coefficients for the Chebyshev expansion of erfcx().
@@ -1258,7 +1292,10 @@ const CHEBYSHEV_COEFFS_0: [f64; 448 * 2] = [
     -0.00013801218733498934,
 ];
 
-static CHEBYSHEV_COEFFS_1: [f64; 448 * 8] = [
+// Kept as `const` solely as input to `const fn pack_chebyshev_coeffs()`;
+// it is not emitted in the compiled binary.
+#[allow(clippy::large_const_arrays)]
+const CHEBYSHEV_COEFFS_1: [f64; 448 * 8] = [
     0.0000007227635731337331,
     -0.0000000005048499485391656,
     0.000000000000313586201559153,
@@ -4844,3 +4881,78 @@ static CHEBYSHEV_COEFFS_1: [f64; 448 * 8] = [
     0.0000000000000000000018155099058644736,
     -0.000000000000000000000006984997662686235,
 ];
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::utils::frexp;
+
+    #[test]
+    fn cheb_bit_extraction_matches_frexp() {
+        const M: i32 = 6;
+        let loff = (-2 + 1) * (1 << M);
+
+        let mut samples = vec![0.125_f64, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0];
+        for i in 0..=10_000 {
+            let x = 0.125 + (i as f64) * (12.0 - 0.125) / 10_000.0;
+            samples.push(x);
+        }
+        for &b in &[0.25_f64, 0.5, 1.0, 2.0, 4.0, 8.0, 12.0] {
+            samples.push(f64::from_bits(b.to_bits() - 1));
+        }
+
+        for x in samples {
+            let (xm, je) = frexp(x);
+            let ip = ((1 << (M + 1)) as f64 * xm) as i32;
+            let expected_lij = (je * (1 << M) + ip - loff) as usize;
+            let expected_t = ((1 << (M + 2)) as f64 * xm) - (1 + 2 * ip) as f64;
+
+            let bits = x.to_bits();
+            let lij = (bits >> 46).wrapping_sub(1020 << 6) as usize;
+            let t =
+                f64::from_bits(((bits & ((1u64 << 46) - 1)) << 6) | 0x4000_0000_0000_0000) - 3.0;
+
+            assert_eq!(lij, expected_lij, "index mismatch at x={}", x);
+            assert_eq!(t.to_bits(), expected_t.to_bits(), "t mismatch at x={}", x);
+        }
+    }
+
+    #[test]
+    fn erfc_poly_matches_clenshaw() {
+        for i in 0..=2000 {
+            let y = -1.0 + (i as f64) * 2.0 / 2000.0;
+            let ty = 2.0 * y;
+
+            let mut d = 0.0;
+            let mut dd = 0.0;
+            for j in (1..NCOEF - 1).rev() {
+                let tmp = d;
+                d = ty * d - dd + COF[j];
+                dd = tmp;
+            }
+            let clenshaw = 0.5 * (COF[0] + ty * d) - dd;
+
+            let p = &ERFC_POLY;
+            let y2 = y * y;
+            let y4 = y2 * y2;
+            let y8 = y4 * y4;
+            let y16 = y8 * y8;
+            let q0 = (p[0] + p[1] * y) + (p[2] + p[3] * y) * y2;
+            let q1 = (p[4] + p[5] * y) + (p[6] + p[7] * y) * y2;
+            let q2 = (p[8] + p[9] * y) + (p[10] + p[11] * y) * y2;
+            let q3 = (p[12] + p[13] * y) + (p[14] + p[15] * y) * y2;
+            let q4 = (p[16] + p[17] * y) + (p[18] + p[19] * y) * y2;
+            let q5 = (p[20] + p[21] * y) + (p[22] + p[23] * y) * y2;
+            let q6 = (p[24] + p[25] * y) + p[26] * y2;
+            let estrin = ((q0 + q1 * y4) + (q2 + q3 * y4) * y8) + ((q4 + q5 * y4) + q6 * y8) * y16;
+
+            assert!(
+                (clenshaw - estrin).abs() <= 1e-15,
+                "mismatch at y={}: clenshaw={:.17e}, estrin={:.17e}",
+                y,
+                clenshaw,
+                estrin
+            );
+        }
+    }
+}
