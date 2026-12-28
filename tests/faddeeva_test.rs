@@ -1068,6 +1068,10 @@ fn faddeeva_real_axis_im_test() {
 
         // Just inside the near-real-axis branch: y = 1e-12 * x.
         let (_, im2) = faddeeva(x, 1e-12 * x);
-        assert!((im2 - im_expected).abs() < 1e-7, "near-axis im wrong at x={}", x);
+        assert!(
+            (im2 - im_expected).abs() < 1e-7,
+            "near-axis im wrong at x={}",
+            x
+        );
     }
 }

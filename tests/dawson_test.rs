@@ -28,7 +28,11 @@ fn dawson_series_branch_test() {
     for (x, expected) in cases {
         let res = dawson(x);
         println!("dawson({x}) = {res:.17e}  expected {expected:.17e}");
-        assert!((res - expected).abs() < TOL, "series branch wrong at x={}", x);
+        assert!(
+            (res - expected).abs() < TOL,
+            "series branch wrong at x={}",
+            x
+        );
     }
 }
 
@@ -60,7 +64,11 @@ fn dawson_exp_sum_branch_test() {
     for (x, expected) in cases {
         let res = dawson(x);
         println!("dawson({x}) = {res:.17e}  expected {expected:.17e}");
-        assert!((res - expected).abs() < TOL, "exp-sum branch wrong at x={}", x);
+        assert!(
+            (res - expected).abs() < TOL,
+            "exp-sum branch wrong at x={}",
+            x
+        );
     }
 }
 
