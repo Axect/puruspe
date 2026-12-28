@@ -31,6 +31,37 @@ fn test_invbetai() {
     }
 }
 
+#[test]
+fn test_betai_large_parameters() {
+    // Reference values from mpmath
+    let table = [
+        (5.0, 100.0, 0.02, 0.05826800311313404),
+        (170.0, 300.0, 0.25, 4.235410313554853e-8),
+        (300.0, 300.0, 0.375, 2.482426736216888e-10),
+        (300.0, 300.0, 0.5, 0.5),
+        // Both parameters above 3000: quadrature
+        (3001.0, 5000.0, 0.38, 0.8185041721562199),
+        (4000.0, 4000.0, 0.49, 0.03680922752528147),
+        (4000.0, 4000.0, 0.51, 0.9631907724747185),
+        (4000.0, 4000.0, 0.1, 0.0),
+        (4000.0, 4000.0, 0.9, 1.0),
+    ];
+    for &(a, b, x, expected) in table.iter() {
+        let result = betai(a, b, x);
+        assert_relative_eq!(result, expected, epsilon = 1e-15, max_relative = 1e-9);
+    }
+}
+
+#[test]
+fn test_invbetai_large_parameters() {
+    for &(a, b) in [(170.0, 300.0), (300.0, 300.0), (3001.0, 5000.0)].iter() {
+        for &p in [1e-6, 0.01, 0.3, 0.7, 0.99].iter() {
+            let x = invbetai(p, a, b);
+            assert_relative_eq!(betai(a, b, x), p, max_relative = 1e-9);
+        }
+    }
+}
+
 const BETA_TABLE: [(f64, f64, f64); 7] = [
     (
         1.00000000000000e-01,
