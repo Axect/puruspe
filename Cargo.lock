@@ -298,7 +298,7 @@ dependencies = [
 
 [[package]]
 name = "puruspe"
-version = "0.4.4"
+version = "0.4.5"
 dependencies = [
  "approx",
  "lambert_w 2.0.1",

@@ -1,3 +1,17 @@
+# Ver 0.4.5 (2026-12-28)
+
+- Fix wrong results of `betai` and `invbetai` for large or very different parameters ([#53](https://github.com/Axect/puruspe/pull/53))
+  - For example, `betai(170, 300, 0.25)` returned -10.84 instead of 4.24e-8
+- Fix NaN of `gammp` and `gammq`, and panics of `invgammp`, for `a >= 100` ([#51](https://github.com/Axect/puruspe/pull/51))
+  - Thanks to [**binggao1230**](https://github.com/binggao1230)
+- Fix wrong results of `dawson` for `|x| >= 0.2`, and of the imaginary part of `faddeeva` near the real axis ([#50](https://github.com/Axect/puruspe/pull/50))
+  - Thanks to [**binggao1230**](https://github.com/binggao1230)
+- Speed up `erf` and `erfc` (about 3x), `inverf` and `inverfc` (about 2x), and `erfcx` (1.1x to 1.8x) ([#52](https://github.com/Axect/puruspe/pull/52))
+  - Results can differ in the last digits
+  - Thanks to [**offlineartisan**](https://github.com/offlineartisan)
+- Update `lambert_w` to version 2, which makes the real-valued functions slightly more accurate ([#49](https://github.com/Axect/puruspe/pull/49))
+  - Thanks to [**JSorngard**](https://github.com/JSorngard)
+
 # Ver 0.4.4 (2026-03-17)
 
 - Update dependencies ([#48](https://github.com/Axect/puruspe/pull/48))
