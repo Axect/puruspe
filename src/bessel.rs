@@ -243,7 +243,7 @@ pub fn besseljy(nu: f64, x: f64) -> (f64, f64, f64, f64) {
     let nl = if x < XMIN {
         (nu + 0.5) as usize
     } else {
-        0usize.max((nu - x + 1.5) as usize)
+        (nu - x + 1.5) as usize
     };
     let xmu = nu - nl as f64;
     let xmu2 = xmu.powi(2);

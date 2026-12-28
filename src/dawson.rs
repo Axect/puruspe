@@ -23,11 +23,10 @@ pub fn dawson(x: f64) -> f64 {
     let x2: f64;
     let xp: f64;
     let xx: f64;
-    let ans: f64;
 
     if x.abs() < 0.2 {
         x2 = x * x;
-        ans = x * (1.0 - a1 * x2 * (1.0 - a2 * x2 * (1.0 - a3 * x2)));
+        x * (1.0 - a1 * x2 * (1.0 - a2 * x2 * (1.0 - a3 * x2)))
     } else {
         xx = x.abs();
         n0 = 2 * (0.5 * xx / h + 0.5) as u64; // Simply truncates the decimal places, as in NR.
@@ -47,7 +46,6 @@ pub fn dawson(x: f64) -> f64 {
             sum += cval * (e1 / d1 + 1.0 / (d2 * e1));
         }
 
-        ans = (1. / PI.sqrt()) * sign(f64::exp(-xp * xp), x) * sum;
+        (1. / PI.sqrt()) * sign(f64::exp(-xp * xp), x) * sum
     }
-    ans
 }
