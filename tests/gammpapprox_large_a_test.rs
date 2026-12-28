@@ -12,16 +12,16 @@ use puruspe::{gammp, gammq, invgammp};
 
 // (a, x, P, Q); lower branch (x <= a-1) is the region that used to be NaN.
 const LARGE_A_TABLE: [(f64, f64, f64, f64); 10] = [
-    (100.0, 50.0, 3.20006532459e-10, 0.99999999968),   // deep lower tail
-    (100.0, 90.0, 0.158220989186, 0.841779010814),     // mid lower
-    (100.0, 99.0, 0.473304330399, 0.526695669601),     // boundary x = a-1
-    (100.0, 99.1, 0.477310410184, 0.522689589816),     // just into upper branch
-    (100.0, 120.0, 0.972136260109, 0.0278637398905),   // upper
-    (150.0, 120.0, 0.00456344130415, 0.995436558696),  // lower
-    (150.0, 150.0, 0.510858229749, 0.489141770251),    // x = a (upper)
-    (200.0, 100.0, 9.34315007299e-19, 1.0),            // extreme lower tail
-    (500.0, 300.0, 3.80742341629e-26, 1.0),            // extreme lower tail
-    (500.0, 600.0, 0.999987744058, 1.22559423306e-5),  // upper
+    (100.0, 50.0, 3.20006532459e-10, 0.99999999968), // deep lower tail
+    (100.0, 90.0, 0.158220989186, 0.841779010814),   // mid lower
+    (100.0, 99.0, 0.473304330399, 0.526695669601),   // boundary x = a-1
+    (100.0, 99.1, 0.477310410184, 0.522689589816),   // just into upper branch
+    (100.0, 120.0, 0.972136260109, 0.0278637398905), // upper
+    (150.0, 120.0, 0.00456344130415, 0.995436558696), // lower
+    (150.0, 150.0, 0.510858229749, 0.489141770251),  // x = a (upper)
+    (200.0, 100.0, 9.34315007299e-19, 1.0),          // extreme lower tail
+    (500.0, 300.0, 3.80742341629e-26, 1.0),          // extreme lower tail
+    (500.0, 600.0, 0.999987744058, 1.22559423306e-5), // upper
 ];
 
 #[test]
@@ -32,7 +32,12 @@ fn test_gammp_gammq_large_a_quadrature() {
         eprintln!(
             "a={a} x={x}: P computed={p:.12e} ref={p_ref:.12e} | Q computed={q:.12e} ref={q_ref:.12e}"
         );
-        assert!(p.is_finite() && q.is_finite(), "P/Q must be finite, got P={} Q={}", p, q);
+        assert!(
+            p.is_finite() && q.is_finite(),
+            "P/Q must be finite, got P={} Q={}",
+            p,
+            q
+        );
         assert!((0.0..=1.0).contains(&p), "P out of [0,1]: {}", p);
         assert!((0.0..=1.0).contains(&q), "Q out of [0,1]: {}", q);
         // Mid-range values (0.158, 0.00456, 0.472, 0.972) are asserted with
@@ -53,7 +58,14 @@ fn test_gammp_monotonic_increasing_large_a() {
         while x <= a + 6.0 * a.sqrt() {
             let p = gammp(a, x);
             assert!(p.is_finite(), "gammp({},{}) not finite", a, x);
-            assert!(p > prev, "gammp not monotonic at a={} x={}: {} <= {}", a, x, p, prev);
+            assert!(
+                p > prev,
+                "gammp not monotonic at a={} x={}: {} <= {}",
+                a,
+                x,
+                p,
+                prev
+            );
             prev = p;
             x += 2.0;
         }
