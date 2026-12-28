@@ -397,9 +397,12 @@ fn gammpapprox(a: f64, x: f64, psig: IncGamma) -> f64 {
         }
     }
 
-    // Compute final answer with overflow/underflow protection
+    // Compute final answer with overflow/underflow protection.
+    // In the x <= a1 branch xu < x, so the integration width (xu - x) is
+    // negative; take the log of its magnitude and fold the sign into the
+    // return below, matching the signed `ans` in Numerical Recipes.
     let log_scale = a1 * (lna1 - 1f64) - gln;
-    let log_ans = log_max + sum.ln() + (xu - x).ln() + log_scale;
+    let log_ans = log_max + sum.ln() + (xu - x).abs().ln() + log_scale;
 
     let ans = if log_ans > 700.0 {
         f64::INFINITY
@@ -409,13 +412,19 @@ fn gammpapprox(a: f64, x: f64, psig: IncGamma) -> f64 {
         log_ans.exp()
     };
 
-    // Clamp results to [0, 1] and handle the P vs Q case
+    // ans is the magnitude |integral|. The signed NR value is negative when
+    // xu < x (the lower branch), so P = ans and Q = 1 - ans there; for the
+    // upper branch (xu > x) the value is positive, giving P = 1 - ans, Q = ans.
+    let lower = x <= a1;
     match psig {
         IncGamma::P => {
-            let result = 1f64 - ans;
+            let result = if lower { ans } else { 1f64 - ans };
             result.clamp(0.0, 1.0)
         }
-        IncGamma::Q => ans.clamp(0.0, 1.0),
+        IncGamma::Q => {
+            let result = if lower { 1f64 - ans } else { ans };
+            result.clamp(0.0, 1.0)
+        }
     }
 }
 
