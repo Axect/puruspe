@@ -21,6 +21,6 @@ lambert_w = { version = "1.2.34", default-features = false, features = ["std"] }
 num-complex = { version = "0.4.6" }
 
 [dev-dependencies]
-peroxide = { version = "0.40.2", features = ["plot"] }
+peroxide = { version = "0.43.2", features = ["plot"] }
 approx = "0.5.1"
 proptest = "1.10.0"
